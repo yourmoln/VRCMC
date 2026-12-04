@@ -40,6 +40,8 @@ composeApp\build\compose\binaries\main-release\app\VRCMC\
 
 该目录包含 `VRCMC.exe`、应用依赖和裁剪后的 Java 运行时。不能只复制其中的 `VRCMC.exe`。
 
+在 Windows x64 上，任务会用临时配置启动主窗口，使用此发行目录的 JVM 和 JAR 生成并验证 `app\startup.jsa`（AppCDS）。构建机需要能打开桌面窗口。Inno Setup 会把归档随应用一并安装。重新打包时应保留发行目录中 JAR 的时间戳，缺失或不兼容的归档会触发 JVM 的常规启动流程。
+
 ### 语音运行库体积优化
 
 在 Windows x64 上构建时，Gradle 会自动先裁剪 ONNX Runtime，再交给 ProGuard 和应用打包任务：
