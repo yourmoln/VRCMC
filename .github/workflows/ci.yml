@@ -38,3 +38,9 @@ jobs:
         run: |
           .\gradlew.bat --console=plain --stacktrace :composeApp:desktopTest :composeApp:testDebugUnitTest :composeApp:assembleRelease
           exit $LASTEXITCODE
+
+      - name: Build Windows app image and startup archive
+        shell: pwsh
+        run: |
+          .\gradlew.bat --console=plain --stacktrace :composeApp:createReleaseDistributable
+          exit $LASTEXITCODE

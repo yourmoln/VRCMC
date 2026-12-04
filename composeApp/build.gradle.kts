@@ -200,6 +200,34 @@ compose.desktop {
                 upgradeUuid = "6fe18fbc-6e62-4d4e-8f4f-3b44cedf45ed"
             }
         }
+
+        if (isWindowsX64) {
+            val startupScript = rootProject.layout.projectDirectory.file("scripts/prepare-windows-startup.ps1")
+            val startupProfile = rootProject.layout.projectDirectory.file("scripts/StartupArchiveProfile.java")
+            val appImage = layout.buildDirectory.dir("compose/binaries/main-release/app/VRCMC")
+            val packagingJavaHome = javaHome
+            tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
+                inputs.files(startupScript, startupProfile)
+                doLast {
+                    val preparation = providers.exec {
+                        isIgnoreExitValue = true
+                        commandLine(
+                            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                            "-File", startupScript.asFile.absolutePath,
+                            "-AppImage", appImage.get().asFile.absolutePath,
+                            "-JavaHome", packagingJavaHome,
+                        )
+                    }
+                    if (preparation.result.get().exitValue != 0) {
+                        throw GradleException(
+                            "Could not prepare the Windows startup archive.\n" +
+                                preparation.standardError.asText.get(),
+                        )
+                    }
+                    logger.lifecycle(preparation.standardOutput.asText.get().trim())
+                }
+            }
+        }
     }
 }
 compose.resources { packageOfResClass = "com.vrcmc.app.generated.resources" }

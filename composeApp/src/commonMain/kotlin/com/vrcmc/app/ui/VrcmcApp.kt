@@ -14,8 +14,10 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -85,7 +87,7 @@ fun VrcmcApp(
 
     LaunchedEffect(Unit) {
         if (state.disableAutomaticUpdateCheck) return@LaunchedEffect
-        checkForAppUpdate().onSuccess { result ->
+        withContext(Dispatchers.Default) { checkForAppUpdate() }.onSuccess { result ->
             if (
                 result.updateAvailable &&
                     loadIgnoredUpdateVersion() != result.release.tagName
