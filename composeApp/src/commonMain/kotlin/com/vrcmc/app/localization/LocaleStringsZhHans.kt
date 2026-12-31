@@ -75,15 +75,14 @@ object LocaleStringsZhHans : LocaleStrings {
     override val replaceDictionaryTitle = "替换字典？"
     override val replaceDictionaryMessage = "导入将替换当前的两个字典列表。"
     override val quickStart = "快速上手"
-    override val quickStartQwen = "配置 Qwen"
+    override val quickStartQwen = "配置阿里云百炼（Qwen）"
     override val quickStartTranslation = "配置翻译"
     override val useFreeBingTranslation = "使用免费的必应翻译"
     override val quickStartBingHint = "无需 API Key 或充值，即可免费翻译聊天文字。"
     override val bingConfigureSuccess = "免费必应翻译已配置并开启。"
     override val quickStartVrc = "配置 VRC"
     override val quickStartDevice = "添加电脑"
-    override val quickStartQwenIntro = "打开千问平台，充值所需额度并创建 API Key。连接测试成功后，Key 才会保存到本机。"
-    override val openQianwen = "打开千问充值并获取 API Key"
+    override val quickStartQwenIntro = "选择地域，在阿里云百炼创建对应的 API Key。连接测试成功后，密钥才会保存到本机。"
     override val autoConfigure = "测试并自动配置"
     override val autoConfiguring = "正在测试 qwen-mt-plus..."
     override val autoConfigureSuccess = "Qwen 翻译和语音输入已配置并开启。"
@@ -122,7 +121,23 @@ object LocaleStringsZhHans : LocaleStrings {
     override val systemDefaultMicrophone = "系统默认麦克风"
     override val enableVoiceInput = "启用语音输入"
     override val voiceInputHint = "选择云端或本地模型，将录音转换为文字"
-    override val qwenVoiceInputHint = "使用 Fun-ASR 将录音转换为聊天文字"
+    override val cloudVoiceInputHint = "选择云端服务，将语音转换为聊天文字"
+    override val doubaoSpeechLanguage = "仅中文"
+    override val doubaoVoice = "豆包实时识别 · $doubaoSpeechLanguage"
+    override val doubaoKey = "豆包语音 API Key"
+    override val doubaoVoiceHint = "检测到说话才上传音频，输入框实时显示识别结果。"
+    override val doubaoDelay = "识别档位"
+    override val doubaoLow = "低延迟"
+    override val doubaoMedium = "均衡"
+    override val doubaoHigh = "高准确率"
+    override val doubaoPunctuation = "自动标点"
+    override val doubaoPause = "停顿多久后断句"
+    override val alwaysVoicePauseHint = "持续说话时不会计时。真正静音后才开始断句。"
+    override val speechHotwords = "识别热词"
+    override val speechHotwordsHint = "每条填一个人名或术语，常用的放前面。使用豆包识别时会自动发送这些词。"
+    override val doubaoHotwordsHint = "豆包只接收字典中的识别热词，屏蔽句除外。低延迟档最多使用前 100 个 token，其他档最多 5000 个词。"
+    override val doubaoTranslation = "豆包机器翻译"
+    override val doubaoTranslationHint = "请在豆包语音控制台开通机器翻译（volc.speech.mt），填写有该权限的 API Key。自动检测原文语言。"
     override val voiceInputProvider = "识别服务"
     override val localModel = "本地模型"
     override val localModelHint = "手动下载所选多语言模型后，可按句离线识别，无需 API Key。切换页面、识别服务或关闭语音输入不会中断下载，点击“取消下载”可停止。翻译仍使用已配置的翻译服务。指定识别语言可降低延迟。"
@@ -151,6 +166,11 @@ object LocaleStringsZhHans : LocaleStrings {
     override val qwenMaxSegment = "最长录音"
     override val qwenTailSilence = "尾部静音"
     override val qwenVadMinRms = "最低语音音量（RMS）"
+    override val voiceSensitivity = "麦克风灵敏度"
+    override val voiceSoft = "轻声"
+    override val voiceNormal = "标准"
+    override val voiceNoisy = "嘈杂环境"
+    override val voiceThresholdHint = "轻声漏字时调低，环境音误触发时调高。所有麦克风识别服务共用此设置。"
     override val qwenVadSpeechRatio = "语音帧比例"
     override val qwenPartialInterval = "实时识别间隔"
     override val qwenTimeout = "请求超时"
@@ -300,10 +320,12 @@ object LocaleStringsZhHans : LocaleStrings {
     override val connectionSuccessful = "连接成功"
     override val connectionFailedTitle = "连接失败"
     override val chooseProvider = "选择服务商"
-    override val providerPickerHint = "紧凑显示服务商，可按名称或协议搜索"
-    override val searchProvider = "搜索服务商或协议"
-    override val recommended = "推荐"
-    override val highlyRecommended = "非常推荐"
+    override val alibabaCloud = "阿里云百炼"
+    override val volcengine = "火山引擎"
+    override val microsoft = "微软"
+    override val getApiKey = "申请 API"
+    override val noProvidersFound = "未找到匹配的服务商"
+    override val searchProvider = "搜索服务商、模型或协议"
     override val free = "免费"
     override val chooseLanguage = "选择目标语言"
     override val twoLanguageHint = "可选择 1–2 种语言；双语翻译会并行执行"
@@ -333,15 +355,17 @@ object LocaleStringsZhHans : LocaleStrings {
     override val alwaysInterpretationHint = "发送按钮将替换为开始按钮。开始后，输入框有内容且一段时间没有新的输入事件时自动发送。"
     override val startAlwaysInterpretation = "开始始终传译"
     override val stopAlwaysInterpretation = "停止始终传译"
-    override val alwaysInterpretationDelay = "自动发送等待时间"
-    override val alwaysInterpretationDelayHint = "最后一次输入事件后等待多久自动发送"
+    override val alwaysInterpretationDelay = "文字自动发送等待时间"
+    override val alwaysInterpretationDelayHint = "只影响打字。语音按识别服务的静音设置断句。"
     override val alwaysInterpretationMergeMessages = "合并快速发送的消息"
-    override val alwaysInterpretationMergeMessagesHint = "始终传译时，若新消息与上一条消息间隔小于 2 秒，则合并后重新翻译"
+    override val alwaysInterpretationMergeMessagesHint = "语音接着说时补到上一条并重新翻译。间隔小于 2 秒的文字消息也会合并。"
 
     override fun seconds(value: String) = "$value 秒"
 
     override fun translationFailureMessage(failure: TranslationResult.Failure): String =
         when (failure.reason) {
+            TranslationFailureReason.DOUBAO_MT_NOT_GRANTED ->
+                "请在豆包语音控制台为此密钥开通机器翻译（volc.speech.mt）。"
             TranslationFailureReason.CUSTOM -> failure.message.ifBlank { "翻译失败" }
             TranslationFailureReason.EMPTY_INPUT -> "翻译内容为空"
             TranslationFailureReason.BASE_URL_REQUIRED -> "Base URL 不能为空"
@@ -370,6 +394,7 @@ object LocaleStringsZhHans : LocaleStrings {
                 localRecognitionFailed + failure.message.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
             VoiceTranscriptionFailureReason.NO_AUDIO -> "没有录到可识别的声音"
             VoiceTranscriptionFailureReason.API_KEY_REQUIRED -> "DashScope API Key 不能为空"
+            VoiceTranscriptionFailureReason.DOUBAO_KEY_REQUIRED -> "请输入豆包语音 API Key"
             VoiceTranscriptionFailureReason.BASE_URL_REQUIRED -> "Base URL 不能为空"
             VoiceTranscriptionFailureReason.MODEL_REQUIRED -> "模型 ID 不能为空"
             VoiceTranscriptionFailureReason.INVALID_BASE_URL ->
@@ -380,7 +405,8 @@ object LocaleStringsZhHans : LocaleStrings {
                 "语音识别请求失败${failure.message.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty()}"
         }
 
-    override fun providerHint(provider: TranslationProvider) = provider.hint
+    override fun providerHint(provider: TranslationProvider) =
+        if (provider.protocol == ProviderProtocol.DOUBAO_MT) doubaoTranslationHint else provider.hint
 
     override fun providerRegionLabel(providerId: String, region: ProviderRegion) = region.label
 }

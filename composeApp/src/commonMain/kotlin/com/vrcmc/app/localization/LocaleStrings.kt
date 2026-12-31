@@ -75,15 +75,14 @@ interface LocaleStrings {
     val replaceDictionaryTitle: String get() = "Replace dictionary?"
     val replaceDictionaryMessage: String get() = "Import will replace both current lists."
     val quickStart: String get() = "Quick start"
-    val quickStartQwen: String get() = "Configure Qwen"
+    val quickStartQwen: String
     val quickStartTranslation: String get() = "Configure translation"
     val useFreeBingTranslation: String get() = "Use free Bing translation"
     val quickStartBingHint: String get() = "Translate chat text for free without an API Key or account top-up."
     val bingConfigureSuccess: String get() = "Free Bing translation is configured and enabled."
     val quickStartVrc: String get() = "Configure VRC"
     val quickStartDevice: String get() = "Add computer"
-    val quickStartQwenIntro: String get() = "Open Qianwen, top up your account, and create an API Key. The key is saved only after the connection test succeeds."
-    val openQianwen: String get() = "Open Qianwen"
+    val quickStartQwenIntro: String
     val autoConfigure: String get() = "Test and configure automatically"
     val autoConfiguring: String get() = "Testing qwen-mt-plus..."
     val autoConfigureSuccess: String get() = "Qwen translation and voice input are ready."
@@ -241,10 +240,12 @@ interface LocaleStrings {
     val connectionSuccessful: String
     val connectionFailedTitle: String
     val chooseProvider: String
-    val providerPickerHint: String
+    val alibabaCloud: String
+    val volcengine: String
+    val microsoft: String
+    val getApiKey: String
+    val noProvidersFound: String
     val searchProvider: String
-    val recommended: String
-    val highlyRecommended: String
     val free: String
     val chooseLanguage: String
     val twoLanguageHint: String
@@ -303,7 +304,23 @@ interface LocaleStrings {
     val voiceInputService: String get() = "语音输入服务"
     val enableVoiceInput: String get() = "启用语音输入"
     val voiceInputHint: String get() = "选择云端或本地模型，将录音转换为文字"
-    val qwenVoiceInputHint: String get() = "使用 Fun-ASR 将录音转换为聊天文字"
+    val cloudVoiceInputHint: String
+    val doubaoSpeechLanguage: String
+    val doubaoVoice: String
+    val doubaoKey: String
+    val doubaoVoiceHint: String
+    val doubaoDelay: String
+    val doubaoLow: String
+    val doubaoMedium: String
+    val doubaoHigh: String
+    val doubaoPunctuation: String
+    val doubaoPause: String
+    val alwaysVoicePauseHint: String
+    val speechHotwords: String
+    val speechHotwordsHint: String
+    val doubaoHotwordsHint: String
+    val doubaoTranslation: String
+    val doubaoTranslationHint: String
     val voiceInputProvider: String get() = "识别服务"
     val localModel: String get() = "本地模型"
     val localModelHint: String get() = "手动下载所选多语言模型后，可按句离线识别，无需 API Key。切换页面、识别服务或关闭语音输入不会中断下载，点击“取消下载”可停止。翻译仍使用已配置的翻译服务。指定识别语言可降低延迟。"
@@ -332,6 +349,11 @@ interface LocaleStrings {
     val qwenMaxSegment: String get() = "最长录音"
     val qwenTailSilence: String get() = "尾部静音"
     val qwenVadMinRms: String get() = "最低语音音量（RMS）"
+    val voiceSensitivity: String
+    val voiceSoft: String
+    val voiceNormal: String
+    val voiceNoisy: String
+    val voiceThresholdHint: String
     val qwenVadSpeechRatio: String get() = "语音帧比例"
     val qwenPartialInterval: String get() = "实时识别间隔"
     val qwenTimeout: String get() = "请求超时"

@@ -7,6 +7,6 @@ internal actual fun createVrcmcHttpClient(
     block: HttpClientConfig<*>.() -> Unit,
 ): HttpClient = HttpClient { block() }
 
-internal actual fun createEdgeTtsHttpClient(
+internal actual fun createSpeechHttpClient(
     block: HttpClientConfig<*>.() -> Unit,
 ): HttpClient = createVrcmcHttpClient(block)

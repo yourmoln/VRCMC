@@ -53,6 +53,8 @@ internal actual fun rememberSystemAudioListener(
         SystemAudioSubtitleWindow(
             settings = SystemAudioListeningSettings(
                 state.voiceInputConfig, state.provider, state.providerConfig, state.languages.toList(),
+                speechHints = if (state.voiceInputConfig.provider == VoiceInputProvider.DOUBAO)
+                    state.voiceInputConfig.doubao.keywords(state.hotwordDictionary) else emptyList(),
             ),
             strings = strings,
             dark = dark,
@@ -125,9 +127,13 @@ internal fun SystemAudioSubtitleWindow(
                         onCaption = { caption ->
                             uiScope.launch {
                                 lagging = false
-                                captions.add(caption)
-                                captions.sortBy { it.id }
-                                while (captions.size > 50) captions.removeAt(0)
+                                val index = captions.indexOfFirst { it.id == caption.id }
+                                if (index >= 0) captions[index] = caption
+                                else {
+                                    captions.add(caption)
+                                    captions.sortBy { it.id }
+                                    while (captions.size > 50) captions.removeAt(0)
+                                }
                             }
                         },
                         onSpeechState = { value -> uiScope.launch { speaking = value } },
@@ -252,6 +258,7 @@ internal fun SystemAudioSubtitleWindow(
     if (showSettings) {
         SystemAudioLanguageSettingsWindow(
             config = config,
+            fixedSourceLabel = strings.doubaoSpeechLanguage.takeIf { settings.voice.provider == VoiceInputProvider.DOUBAO },
             strings = strings,
             dark = dark,
             position = windowState.position,
@@ -269,6 +276,7 @@ internal fun SystemAudioLanguageSettingsWindow(
     position: WindowPosition = WindowPosition(24.dp, 24.dp),
     onConfigChange: (SystemAudioLanguageConfig) -> Unit,
     onClose: () -> Unit,
+    fixedSourceLabel: String? = null,
 ) {
     var current by remember { mutableStateOf(config.normalized()) }
     LaunchedEffect(config) { current = config.normalized() }
@@ -319,7 +327,9 @@ internal fun SystemAudioLanguageSettingsWindow(
                     ) {
                         Text(strings.settings, style = MaterialTheme.typography.titleLarge)
                         Column {
-                            SystemAudioLanguagePicker(
+                            if (fixedSourceLabel != null) {
+                                Text("${strings.systemAudioSourceLanguage} · $fixedSourceLabel")
+                            } else SystemAudioLanguagePicker(
                                 label = strings.systemAudioSourceLanguage,
                                 selected = current.sourceLanguage,
                                 options = listOf("auto" to strings.systemAudioAutomaticLanguage) +

@@ -57,6 +57,16 @@ internal val additionalProviders =
             hint = "Mistral 官方接口。",
         ),
         TranslationProvider(
+            id = "doubao_mt",
+            label = "Doubao",
+            protocol = ProviderProtocol.DOUBAO_MT,
+            defaultBaseUrl = "https://openspeech.bytedance.com/api/v3/machine_translation/matx_translate",
+            defaultModel = "volc.speech.mt",
+            models = emptyList(),
+            keyPlaceholder = "X-Api-Key",
+            hint = LocaleStringsZhHans.doubaoTranslationHint,
+        ),
+        TranslationProvider(
             "doubao",
             "豆包 / 火山方舟",
             ProviderProtocol.OPENAI,

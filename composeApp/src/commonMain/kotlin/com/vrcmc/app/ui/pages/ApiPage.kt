@@ -141,6 +141,9 @@ fun ApiPage(
 
     if (showProviderPicker) {
         ProviderPickerDialog(
+            options = translationProviders.map { option ->
+                option.pickerOption(strings, state.providerConfigs[option.id] ?: defaultProviderConfig(option))
+            },
             selectedId = provider.id,
             strings = strings,
             onDismiss = { showProviderPicker = false },

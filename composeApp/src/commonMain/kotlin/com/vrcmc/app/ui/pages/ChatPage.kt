@@ -38,6 +38,7 @@ private data class AlwaysInterpretationBatch(
     val userMessage: ChatMessage,
     val sentAtMillis: Long,
     val deviceAddress: String,
+    val phrase: VoicePhrase?,
 )
 
 private fun mergeAlwaysInterpretationMessages(previous: String, next: String): String =
@@ -47,6 +48,7 @@ private data class ManagedVoiceChunk(
     val generation: Int,
     val config: VoiceInputConfig,
     val chunk: VoiceAudioChunk,
+    val recognizedText: String? = null,
 )
 
 private data class VoiceSpeechUpdate(
@@ -95,6 +97,7 @@ fun ChatPage(
     animationsEnabled: Boolean = true,
     // Overridable so tests never open a real audio device.
     audioRecorderFactory: () -> AudioRecorder = ::createAudioRecorder,
+    doubaoRecognizer: DoubaoRecognizer = ::transcribeDoubao,
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -110,7 +113,7 @@ fun ChatPage(
     var voiceBaseDraft by remember { mutableStateOf("") }
     var voiceRequestConfig by remember { mutableStateOf<VoiceInputConfig?>(null) }
     var activeVoiceRequestJob by remember { mutableStateOf<Job?>(null) }
-    var pendingPartialAudio by remember { mutableStateOf<ByteArray?>(null) }
+    var voicePreview by remember { mutableStateOf("") }
     var managedVoiceCapture by remember { mutableStateOf(false) }
     var livePreviewReady by remember { mutableStateOf(false) }
     var pendingSimultaneousVoiceSend by remember { mutableStateOf(false) }
@@ -164,17 +167,30 @@ fun ChatPage(
         }
     }
 
-    LaunchedEffect(state.voiceInputConfig.enabled, state.voiceInputConfig.provider) {
-        if (!state.voiceInputConfig.enabled ||
-            voiceRequestConfig?.let { it.provider != state.voiceInputConfig.provider } == true) {
+    LaunchedEffect(voiceServiceReady, state.voiceInputConfig.provider) {
+        if (voiceServiceReady && state.voiceInputConfig.provider == VoiceInputProvider.DOUBAO) {
+            prepareDoubaoClient()
+        }
+    }
+
+    LaunchedEffect(state.voiceInputConfig) {
+        val current = state.voiceInputConfig
+        val previous = voiceRequestConfig
+        val captureChanged = previous != null && previous != current && (
+            previous.provider == VoiceInputProvider.DOUBAO ||
+                previous.vadMinRms != current.vadMinRms
+            )
+        if (!current.enabled || captureChanged || (previous != null && previous.provider != current.provider)) {
             voiceGeneration++
             activeVoiceRequestJob?.cancel()
-            pendingPartialAudio = null
+            voiceRequestConfig = null
+            voicePreview = ""
             audioRecorder.stop()
             voiceRecording = false
             voiceTranscribing = false
             voiceSpeaking = false
             voiceTypingHold.reset()
+            if (captureChanged && managedVoiceCapture && voiceServiceReady) managedVoiceRestartToken++
         }
     }
 
@@ -184,34 +200,11 @@ fun ChatPage(
                 .take(maxInputCharacters)
     }
 
-    fun submitPartialRecognition(wav: ByteArray) {
-        pendingPartialAudio = wav
-        if (activeVoiceRequestJob?.isActive == true) return
-        val audio = pendingPartialAudio ?: return
-        val config = voiceRequestConfig ?: return
-        val generation = voiceGeneration
-        pendingPartialAudio = null
-        activeVoiceRequestJob = scope.launch {
-            when (val result = transcribeVoiceAudio(config, audio, state::addErrorLog)) {
-                is VoiceTranscriptionResult.Success ->
-                    if (generation == voiceGeneration) {
-                        if (!managedVoiceCapture) {
-                            applyVoiceText(streamingMerger.ingestPartial(result.text))
-                        }
-                        error = null
-                    }
-                is VoiceTranscriptionResult.Failure -> Unit
-            }
-            activeVoiceRequestJob = null
-            pendingPartialAudio?.let(::submitPartialRecognition)
-        }
-    }
-
     fun submitFinalRecognition(wav: ByteArray) {
         val config = voiceRequestConfig ?: return
         val generation = voiceGeneration
         activeVoiceRequestJob?.cancel()
-        pendingPartialAudio = null
+        voicePreview = ""
         voiceTranscribing = true
         activeVoiceRequestJob = scope.launch {
             try {
@@ -253,6 +246,115 @@ fun ChatPage(
         }
     }
 
+    fun startDoubaoInput(generation: Int, config: VoiceInputConfig, managed: Boolean, continuous: Boolean) {
+        var sequence = 0L
+        val capture = DoubaoCapture(
+            config = config,
+            continuous = managed,
+            alwaysInterpretation = continuous,
+            onSpeechState = { speaking ->
+                voiceSpeechUpdates.trySend(VoiceSpeechUpdate(generation, ++sequence, speaking))
+            },
+            onAutoStop = audioRecorder::stop,
+            onNoSpeech = {
+                if (continuous) scope.launch {
+                    if (generation == voiceGeneration) voiceTypingHold.onDispatchFinished()
+                }
+            },
+            onBacklog = {
+                scope.launch { if (generation == voiceGeneration) error = strings.systemAudioTooSlow }
+            },
+        )
+        activeVoiceRequestJob = scope.launch {
+            // A VRChat-controlled mic can stay open across pauses. Keep its confirmed
+            // phrases in the preview until mute, independent of the editable draft.
+            var confirmed = ""
+            fun combined(text: String) = listOf(confirmed, text).filter(String::isNotBlank).joinToString(" ")
+            try {
+                capture.recognize(
+                    keywords = { config.doubao.keywords(state.hotwordDictionary) },
+                    onPartial = { text ->
+                        if (generation == voiceGeneration) voicePreview = combined(text)
+                    },
+                    onResult = { result, phrase ->
+                        if (generation == voiceGeneration) {
+                            when (result) {
+                                is VoiceTranscriptionResult.Success -> {
+                                    error = null
+                                    if (continuous) {
+                                        managedVoiceChunks.trySend(ManagedVoiceChunk(
+                                            generation, config, VoiceAudioChunk(null, 0, isFinal = true, phrase = phrase), result.text,
+                                        ))
+                                    } else confirmed = combined(result.text)
+                                }
+                                is VoiceTranscriptionResult.Failure -> {
+                                    error = strings.voiceTranscriptionFailureMessage(result)
+                                    if (continuous) voiceTypingHold.onDispatchFinished()
+                                }
+                            }
+                            voicePreview = confirmed
+                        }
+                    },
+                    recognize = doubaoRecognizer,
+                )
+                if (generation != voiceGeneration || continuous) return@launch
+                if (confirmed.isEmpty()) {
+                    if (!managed && error == null) {
+                        error = strings.voiceTranscriptionFailureMessage(
+                            VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.NO_AUDIO)
+                        )
+                    }
+                } else if (!managed) {
+                    state.chatDraft = listOf(state.chatDraft.trimEnd(), confirmed)
+                        .filter(String::isNotBlank).joinToString(" ").take(maxInputCharacters)
+                } else if (pendingSimultaneousVoiceSend || state.simultaneousFinalPending) {
+                    pendingManagedSendText = confirmed
+                }
+                pendingSimultaneousVoiceSend = false
+            } finally {
+                if (generation == voiceGeneration) {
+                    voicePreview = ""
+                    voiceTranscribing = false
+                    voiceRecording = false
+                    voiceSpeaking = false
+                    if (managed && (state.isAlwaysInterpretationActive || state.isSimultaneousInterpretationActive)) {
+                        managedVoiceRestartToken++
+                    }
+                }
+            }
+        }
+        audioRecorder.start(
+            sampleRate = capture.voice.sampleRate,
+            maxDurationSeconds = if (managed) 0 else capture.voice.maxSegmentSeconds + 30,
+            microphoneId = config.microphoneId,
+            onPcmData = capture::accept,
+            onStopped = {
+                scope.launch {
+                    if (generation == voiceGeneration) {
+                        voiceRecording = false
+                        voiceSpeaking = false
+                        voiceTranscribing = true
+                    }
+                    capture.finish()
+                }
+            },
+            onError = { message ->
+                scope.launch {
+                    if (generation == voiceGeneration) {
+                        voiceGeneration++
+                        activeVoiceRequestJob?.cancel()
+                        voicePreview = ""
+                        voiceRecording = false
+                        voiceTranscribing = false
+                        voiceSpeaking = false
+                        voiceTypingHold.reset()
+                        error = message
+                    }
+                }
+            },
+        )
+    }
+
     fun startVoiceInput(stopOnSilence: Boolean = true, managed: Boolean = false) {
         val config = state.voiceInputConfig
         val continuous = managed && state.isAlwaysInterpretationActive
@@ -263,7 +365,7 @@ fun ChatPage(
         }
         val generation = ++voiceGeneration
         activeVoiceRequestJob?.cancel()
-        pendingPartialAudio = null
+        voicePreview = ""
         voiceBaseDraft = state.chatDraft.trimEnd()
         voiceRequestConfig = config
         managedVoiceCapture = managed
@@ -273,23 +375,23 @@ fun ChatPage(
         voiceSpeaking = false
         voiceTranscribing = false
         voiceTypingHold.reset()
+        if (config.provider == VoiceInputProvider.DOUBAO) {
+            pendingSimultaneousVoiceSend = false
+            startDoubaoInput(generation, config, managed, continuous)
+            return
+        }
         var speechSequence = 0L
         lateinit var processor: VoiceCaptureProcessor
         processor =
             VoiceCaptureProcessor(
                 config = config,
+                alwaysInterpretation = continuous,
                 onSpeechState = { speaking ->
                     voiceSpeechUpdates.trySend(
                         VoiceSpeechUpdate(generation, ++speechSequence, speaking),
                     )
                 },
-                onPartial = { wav ->
-                    scope.launch {
-                        if (generation == voiceGeneration && config.provider != VoiceInputProvider.LOCAL_MODEL) {
-                            submitPartialRecognition(wav)
-                        }
-                    }
-                },
+                onPartial = {},
                 onFinal = { wav ->
                     if (!continuous) scope.launch {
                         if (generation == voiceGeneration) {
@@ -318,7 +420,9 @@ fun ChatPage(
                                 error = null
                                 managedVoiceRestartToken++
                             }
-                            error = "未检测到有效语音"
+                            error = strings.voiceTranscriptionFailureMessage(
+                                VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.NO_AUDIO)
+                            )
                         }
                     }
                 },
@@ -378,7 +482,7 @@ fun ChatPage(
         voiceGeneration++
         activeVoiceRequestJob?.cancel()
         activeVoiceRequestJob = null
-        pendingPartialAudio = null
+        voicePreview = ""
         pendingManagedSendText = null
         while (managedVoiceChunks.tryReceive().isSuccess) { }
         audioRecorder.stop()
@@ -516,6 +620,7 @@ fun ChatPage(
         rawText: String,
         clearDraft: Boolean,
         automaticAlwaysInterpretation: Boolean = false,
+        voicePhrase: VoicePhrase? = null,
     ): Job? {
         val incomingOriginal = state.hotwordDictionary.process(rawText)
         if (incomingOriginal == null) {
@@ -546,11 +651,14 @@ fun ChatPage(
                 state.alwaysInterpretationMergeMessages &&
                 previousBatch != null &&
                 previousBatch.deviceAddress == target.address &&
-                sendTimestamp - previousBatch.sentAtMillis in 0 until alwaysInterpretationMergeWindowMillis &&
+                previousBatch.phrase === voicePhrase &&
+                (voicePhrase != null || sendTimestamp - previousBatch.sentAtMillis in 0 until alwaysInterpretationMergeWindowMillis) &&
                 previousIndex >= 0
         val original =
             if (mergePrevious) {
-                mergeAlwaysInterpretationMessages(previousBatch!!.userMessage.text, incomingOriginal)
+                val previous = previousBatch!!.userMessage.text
+                if (voicePhrase != null) mergeSentenceChunk(previous, incomingOriginal, hasOverlap = false)
+                else mergeAlwaysInterpretationMessages(previous, incomingOriginal)
             } else incomingOriginal
         val shouldTranslate = state.translate && !shouldSkipTranslation(original)
         if (shouldTranslate && !state.isTranslationApiConfigured) {
@@ -571,7 +679,7 @@ fun ChatPage(
         }
         if (automaticAlwaysInterpretation && state.isAlwaysInterpretationActive) {
             lastAlwaysInterpretationBatch =
-                AlwaysInterpretationBatch(userMessage, sendTimestamp, target.address)
+                AlwaysInterpretationBatch(userMessage, sendTimestamp, target.address, voicePhrase)
         }
         val targetLanguages = state.languages.toList()
         val outputOrder = state.outputOrder.toList()
@@ -702,11 +810,11 @@ fun ChatPage(
 
     LaunchedEffect(managedVoiceChunks) {
         var generation = -1
-        var assembler = SentenceTextAssembler()
+        var pendingSpeech = ""
         for (managedChunk in managedVoiceChunks) {
             if (managedChunk.generation != generation) {
                 generation = managedChunk.generation
-                assembler = SentenceTextAssembler()
+                pendingSpeech = ""
             }
             if (
                 managedChunk.generation != voiceGeneration ||
@@ -716,22 +824,24 @@ fun ChatPage(
 
             val chunk = managedChunk.chunk
             try {
-                val completedTexts = mutableListOf<String>()
+                // A file-length limit or punctuation inside a recognition window
+                // must not dispatch half a sentence before the configured pause.
+                managedChunk.recognizedText?.let { pendingSpeech = it }
                 val wav = chunk.wav
                 if (wav != null) {
                     voiceTranscribing = true
                     when (val result = transcribeVoiceAudio(managedChunk.config, wav, state::addErrorLog)) {
                         is VoiceTranscriptionResult.Success ->
-                            completedTexts += assembler.append(result.text, chunk.overlapSamples > 0)
+                            pendingSpeech = mergeSentenceChunk(pendingSpeech, result.text, chunk.overlapSamples > 0)
                         is VoiceTranscriptionResult.Failure -> {
                             error = strings.voiceTranscriptionFailureMessage(result)
-                            assembler = SentenceTextAssembler()
+                            pendingSpeech = ""
                         }
                     }
                 }
-                if (chunk.isFinal) completedTexts += assembler.finish()
-
-                for (text in completedTexts) {
+                if (chunk.isFinal) {
+                    val text = pendingSpeech
+                    pendingSpeech = ""
                     if (
                         text.isNotBlank() &&
                             managedChunk.generation == voiceGeneration &&
@@ -743,6 +853,7 @@ fun ChatPage(
                             // Keep whatever the user typed in the composer untouched.
                             clearDraft = false,
                             automaticAlwaysInterpretation = true,
+                            voicePhrase = chunk.phrase,
                         )?.join()
                     }
                 }
@@ -990,6 +1101,7 @@ fun ChatPage(
         SnackbarHost(blockedSnackbar)
         ChatComposer(
             input = state.chatDraft,
+            voicePreview = voicePreview,
             sending = sending,
             enabled = active != null,
             interpreting = interpreting,

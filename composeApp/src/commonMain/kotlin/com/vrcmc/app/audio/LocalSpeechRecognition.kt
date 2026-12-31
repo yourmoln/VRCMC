@@ -4,12 +4,14 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class VoiceInputProvider {
     QWEN,
+    DOUBAO,
     LOCAL_MODEL,
     ;
 
     companion object {
         fun fromStoredName(value: String?): VoiceInputProvider = when (value) {
             LOCAL_MODEL.name, "LOCAL_WHISPER" -> LOCAL_MODEL
+            DOUBAO.name -> DOUBAO
             QWEN.name -> QWEN
             else -> QWEN
         }
@@ -63,6 +65,7 @@ internal interface LocalSpeechRecognizer {
 internal expect val localSpeechRecognizer: LocalSpeechRecognizer
 
 internal fun VoiceInputConfig.hasServiceConfiguration(): Boolean = when (provider) {
+    VoiceInputProvider.DOUBAO -> doubaoApiKey.isNotBlank()
     VoiceInputProvider.QWEN -> apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
     VoiceInputProvider.LOCAL_MODEL -> localSpeechRecognizer.supported
 }
@@ -76,6 +79,8 @@ internal fun voiceInputReadinessFailure(config: VoiceInputConfig): VoiceTranscri
             VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.LOCAL_MODEL_NOT_READY)
         config.provider == VoiceInputProvider.QWEN && config.apiKey.isBlank() ->
             VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.API_KEY_REQUIRED)
+        config.provider == VoiceInputProvider.DOUBAO && config.doubaoApiKey.isBlank() ->
+            VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.DOUBAO_KEY_REQUIRED)
         config.provider == VoiceInputProvider.QWEN && config.baseUrl.isBlank() ->
             VoiceTranscriptionResult.Failure(reason = VoiceTranscriptionFailureReason.BASE_URL_REQUIRED)
         config.provider == VoiceInputProvider.QWEN && config.model.isBlank() ->
@@ -92,6 +97,7 @@ internal suspend fun transcribeVoiceAudio(
     localRecognizer: LocalSpeechRecognizer = localSpeechRecognizer,
 ): VoiceTranscriptionResult = when (config.provider) {
     VoiceInputProvider.QWEN -> transcribeQwenAudio(config, wav, onApiFailure)
+    VoiceInputProvider.DOUBAO -> transcribeDoubaoWav(config, wav)
     VoiceInputProvider.LOCAL_MODEL ->
         localRecognizer.transcribe(config.localSpeechModel, wav, config.language)
 }

@@ -1,5 +1,5 @@
 #define AppName "VRCMC"
-#define AppVersion "2.1.3"
+#define AppVersion "2.2.0"
 #define SourceDir "..\composeApp\build\compose\binaries\main-release\app\VRCMC"
 
 [Setup]

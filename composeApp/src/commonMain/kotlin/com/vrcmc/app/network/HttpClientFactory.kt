@@ -7,6 +7,6 @@ internal expect fun createVrcmcHttpClient(
     block: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient
 
-internal expect fun createEdgeTtsHttpClient(
+internal expect fun createSpeechHttpClient(
     block: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient

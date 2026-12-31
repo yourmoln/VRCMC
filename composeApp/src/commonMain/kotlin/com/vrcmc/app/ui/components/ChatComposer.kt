@@ -18,6 +18,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -44,6 +50,7 @@ internal fun ChatComposer(
     onToggleVoiceInput: () -> Unit,
     animationTimeNanos: State<Long>? = null,
     errorMessage: String? = null,
+    voicePreview: String = "",
 ) {
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -148,6 +155,7 @@ internal fun ChatComposer(
                         }
                         ChatComposerTextInput(
                             input = input,
+                            voicePreview = voicePreview,
                             onInputChange = { onInputChange(it.take(maxInputCharacters)) },
                             enabled = enabled,
                             strings = strings,
@@ -196,6 +204,7 @@ internal fun ChatComposer(
 @Composable
 private fun ChatComposerTextInput(
     input: String,
+    voicePreview: String,
     onInputChange: (String) -> Unit,
     enabled: Boolean,
     strings: LocaleStrings,
@@ -204,9 +213,25 @@ private fun ChatComposerTextInput(
 ) {
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     val cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
+    // Render the revisable suffix inside the field. Editing, selection, Enter and the
+    // automatic send timer always operate on the user's own text.
+    val previewColor = MaterialTheme.colorScheme.primary
+    val preview = remember(voicePreview, previewColor) {
+        if (voicePreview.isBlank()) VisualTransformation.None else VisualTransformation { draft ->
+            val display = buildAnnotatedString {
+                append(draft)
+                if (draft.isNotEmpty()) append(" ")
+                withStyle(SpanStyle(color = previewColor)) { append(voicePreview) }
+            }
+            TransformedText(display, object : OffsetMapping {
+                override fun originalToTransformed(offset: Int) = offset
+                override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(draft.length)
+            })
+        }
+    }
     val decoration: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
         Box(contentAlignment = Alignment.CenterStart) {
-            if (input.isEmpty()) {
+            if (input.isEmpty() && voicePreview.isBlank()) {
                 Text(
                     if (enabled) strings.typeMessage else strings.addIp,
                     style = MaterialTheme.typography.bodyLarge,
@@ -227,6 +252,7 @@ private fun ChatComposerTextInput(
         }
         BasicTextField(
             value = value,
+            visualTransformation = preview,
             onValueChange = {
                 editingValue = it
                 if (it.text != input) onInputChange(it.text)
@@ -253,6 +279,7 @@ private fun ChatComposerTextInput(
     } else {
         BasicTextField(
             value = input,
+            visualTransformation = preview,
             onValueChange = onInputChange,
             modifier = modifier,
             textStyle = textStyle,

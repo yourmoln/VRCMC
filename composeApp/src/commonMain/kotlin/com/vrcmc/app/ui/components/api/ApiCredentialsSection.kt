@@ -66,7 +66,11 @@ internal fun ApiCredentialsSection(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = {
-                    Text(if (provider.keyRequired) strings.apiKey else strings.apiKeyOptional)
+                    Text(when {
+                        provider.protocol == ProviderProtocol.DOUBAO_MT -> strings.doubaoKey
+                        provider.keyRequired -> strings.apiKey
+                        else -> strings.apiKeyOptional
+                    })
                 },
                 placeholder = { Text(provider.keyPlaceholder) },
                 visualTransformation =
@@ -87,6 +91,7 @@ internal fun ApiCredentialsSection(
                 shape = MaterialTheme.shapes.large,
             )
         }
+        if (provider.protocol == ProviderProtocol.DOUBAO_MT) return@SettingsCard
         if (provider.regions.isNotEmpty()) {
             Box {
                 val selectedRegion = provider.regions.firstOrNull { it.id == config.region }

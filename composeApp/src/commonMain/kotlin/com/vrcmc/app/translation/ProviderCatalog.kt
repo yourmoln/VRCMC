@@ -21,7 +21,7 @@ private val catalogProviders = coreProviders + regionalProviders + additionalPro
 
 /** Services shown in the provider picker. */
 val translationProviders =
-    listOf("qianwen", "microsoft_edge_web", "deepseek", "openai")
+    listOf("qianwen", "doubao_mt", "microsoft_edge_web", "deepseek", "openai")
         .map { id -> catalogProviders.first { it.id == id } } + customCompatibleProvider
 
 /** All built-in definitions, including providers kept for backwards-compatible settings reads. */
@@ -37,5 +37,6 @@ fun defaultProviderConfig(provider: TranslationProvider) =
         baseUrl = provider.defaultBaseUrl,
         model = provider.defaultModel,
         region = provider.regions.firstOrNull()?.id.orEmpty(),
+        retryCount = if (provider.protocol == ProviderProtocol.DOUBAO_MT) 0 else ProviderConfig().retryCount,
         fallbackModel = provider.models.firstOrNull { it != provider.defaultModel }.orEmpty(),
     )
