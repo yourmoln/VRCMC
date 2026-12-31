@@ -114,7 +114,7 @@ internal class SystemAudioListeningSession(
                     stream.recognize(
                         keywords = { settings.speechHints },
                         onPartial = { text -> onCaption(SystemAudioCaption(id, original = text)) },
-                    onResult = { result, _ ->
+                        onResult = { result, _ ->
                             when (result) {
                                 is VoiceTranscriptionResult.Success -> {
                                     val caption = SystemAudioCaption(id, original = result.text)

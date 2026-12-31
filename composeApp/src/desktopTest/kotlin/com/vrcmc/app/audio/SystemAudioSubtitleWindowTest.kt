@@ -305,6 +305,30 @@ class SystemAudioSubtitleWindowTest {
     }
 
     @Test
+    fun doubaoUsesTheSameChineseOnlyLabelAsTheProviderPicker() {
+        assumeTrue(Platform.isWindows())
+        var strings by mutableStateOf<LocaleStrings>(LocaleStringsZhHans)
+        compose.setContent {
+            SystemAudioLanguageSettingsWindow(
+                config = SystemAudioLanguageConfig(sourceLanguage = "en"),
+                fixedSourceLabel = strings.doubaoSpeechLanguage,
+                strings = strings,
+                dark = true,
+                onConfigChange = { error("A fixed source label must not change the saved language") },
+                onClose = {},
+            )
+        }
+        for (locale in listOf(LocaleStringsZhHans, LocaleStringsZhHant, LocaleStringsEn, LocaleStringsJa)) {
+            compose.runOnIdle { strings = locale }
+            val source = "${locale.systemAudioSourceLanguage} · ${locale.doubaoSpeechLanguage}"
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(source).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(source).assertIsDisplayed()
+            compose.onNodeWithContentDescription(locale.targetLanguage).assertIsDisplayed()
+            assertTrue(locale.doubaoSpeechLanguage in locale.doubaoVoice)
+        }
+    }
+
+    @Test
     fun settingsApplyLanguagesAndOpacityImmediatelyWithoutSaveOrCancel() {
         assumeTrue(Platform.isWindows())
         val provider = providerById("microsoft_edge_web")

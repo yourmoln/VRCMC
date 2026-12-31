@@ -258,7 +258,7 @@ internal fun SystemAudioSubtitleWindow(
     if (showSettings) {
         SystemAudioLanguageSettingsWindow(
             config = config,
-            autoDetectOnly = settings.voice.provider == VoiceInputProvider.DOUBAO,
+            fixedSourceLabel = strings.doubaoSpeechLanguage.takeIf { settings.voice.provider == VoiceInputProvider.DOUBAO },
             strings = strings,
             dark = dark,
             position = windowState.position,
@@ -276,7 +276,7 @@ internal fun SystemAudioLanguageSettingsWindow(
     position: WindowPosition = WindowPosition(24.dp, 24.dp),
     onConfigChange: (SystemAudioLanguageConfig) -> Unit,
     onClose: () -> Unit,
-    autoDetectOnly: Boolean = false,
+    fixedSourceLabel: String? = null,
 ) {
     var current by remember { mutableStateOf(config.normalized()) }
     LaunchedEffect(config) { current = config.normalized() }
@@ -327,8 +327,8 @@ internal fun SystemAudioLanguageSettingsWindow(
                     ) {
                         Text(strings.settings, style = MaterialTheme.typography.titleLarge)
                         Column {
-                            if (autoDetectOnly) {
-                                Text("${strings.systemAudioSourceLanguage} · ${strings.systemAudioAutomaticLanguage} (中文 / English)")
+                            if (fixedSourceLabel != null) {
+                                Text("${strings.systemAudioSourceLanguage} · $fixedSourceLabel")
                             } else SystemAudioLanguagePicker(
                                 label = strings.systemAudioSourceLanguage,
                                 selected = current.sourceLanguage,

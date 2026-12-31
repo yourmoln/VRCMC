@@ -305,6 +305,7 @@ interface LocaleStrings {
     val enableVoiceInput: String get() = "启用语音输入"
     val voiceInputHint: String get() = "选择云端或本地模型，将录音转换为文字"
     val cloudVoiceInputHint: String
+    val doubaoSpeechLanguage: String
     val doubaoVoice: String
     val doubaoKey: String
     val doubaoVoiceHint: String
