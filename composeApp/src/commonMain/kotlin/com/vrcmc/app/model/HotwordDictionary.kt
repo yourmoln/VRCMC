@@ -7,6 +7,7 @@ data class KeywordReplacement(val keyword: String, val target: String)
 data class HotwordDictionary(
     val replacements: List<KeywordReplacement> = emptyList(),
     val blockedSentences: List<String> = emptyList(),
+    val speechHotwords: List<String> = emptyList(),
 ) {
     fun process(text: String): String? {
         val original = text.trim()
@@ -41,6 +42,7 @@ data class HotwordDictionary(
             }) }
         })
         put("blockedSentences", buildJsonArray { blockedSentences.forEach { add(it) } })
+        if (speechHotwords.isNotEmpty()) putJsonArray("speechHotwords") { speechHotwords.forEach(::add) }
     })
 }
 
@@ -48,7 +50,7 @@ private val dictionaryJson = Json { prettyPrint = true }
 
 fun hotwordDictionaryFromJson(value: String): HotwordDictionary {
     val root = dictionaryJson.parseToJsonElement(value.removePrefix("\uFEFF")).jsonObject
-    require(root.isNotEmpty() && root.keys.all { it in setOf("replacements", "blockedSentences") })
+    require(root.isNotEmpty() && root.keys.all { it in setOf("replacements", "blockedSentences", "speechHotwords") })
     fun JsonElement.stringValue(): String {
         val primitive = jsonPrimitive
         require(primitive.isString)
@@ -65,5 +67,8 @@ fun hotwordDictionaryFromJson(value: String): HotwordDictionary {
     val blocked = root["blockedSentences"]?.jsonArray?.map {
         it.stringValue().trim().also { sentence -> require(sentence.isNotBlank()) }
     }.orEmpty().distinct()
-    return HotwordDictionary(replacements, blocked)
+    val speech = root["speechHotwords"]?.jsonArray?.map {
+        it.stringValue().trim().also { word -> require(word.isNotBlank()) }
+    }.orEmpty().distinct()
+    return HotwordDictionary(replacements, blocked, speech)
 }

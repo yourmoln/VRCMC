@@ -18,8 +18,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-private const val qianwenUrl = "https://www.qianwenai.com"
-
 @Composable
 internal fun QuickStartPage(
     state: AppState,
@@ -157,13 +155,13 @@ private fun TranslationQuickStartStep(
         }
         item {
             OutlinedButton(
-                onClick = { uriHandler.openUri(qianwenUrl) },
+                onClick = { uriHandler.openUri(dashScopeKeyUrl(selectedRegion.id)) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape = RoundedCornerShape(8.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
                 Spacer(Modifier.width(8.dp))
-                Text(strings.openQianwen)
+                Text(strings.getApiKey)
             }
         }
         item {

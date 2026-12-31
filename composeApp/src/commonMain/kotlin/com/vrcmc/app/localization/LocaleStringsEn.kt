@@ -188,10 +188,14 @@ object LocaleStringsEn : LocaleStrings {
     override val connectionSuccessful = "Connection successful"
     override val connectionFailedTitle = "Connection failed"
     override val chooseProvider = "Choose provider"
-    override val providerPickerHint = "Search a compact list without covering the page"
-    override val searchProvider = "Search provider or protocol"
-    override val recommended = "Recommended"
-    override val highlyRecommended = "Highly recommended"
+    override val alibabaCloud = "Alibaba Cloud"
+    override val volcengine = "Volcengine"
+    override val microsoft = "Microsoft"
+    override val getApiKey = "Get API key"
+    override val noProvidersFound = "No matching providers"
+    override val searchProvider = "Provider, model or protocol"
+    override val quickStartQwen = "Set up Alibaba Cloud (Qwen)"
+    override val quickStartQwenIntro = "Select a region and create an API key for it in Alibaba Cloud Model Studio. The key is saved locally only after the connection test succeeds."
     override val free = "Free"
     override val chooseLanguage = "Choose target language"
     override val twoLanguageHint = "Choose one or two languages. Two translations run in parallel."
@@ -225,12 +229,10 @@ object LocaleStringsEn : LocaleStrings {
         "Replaces Send with Start. Once started, non-empty text is sent automatically after input has been idle for the configured time."
     override val startAlwaysInterpretation = "Start always interpret"
     override val stopAlwaysInterpretation = "Stop always interpret"
-    override val alwaysInterpretationDelay = "Automatic send delay"
-    override val alwaysInterpretationDelayHint =
-        "Send after this much time without another input event"
+    override val alwaysInterpretationDelay = "Typing send delay"
+    override val alwaysInterpretationDelayHint = "Applies to typing only. Voice uses the pause set in the speech service."
     override val alwaysInterpretationMergeMessages = "Merge quickly sent messages"
-    override val alwaysInterpretationMergeMessagesHint =
-        "In always interpret mode, merge a new message with the previous one when they are less than 2 seconds apart, then translate again"
+    override val alwaysInterpretationMergeMessagesHint = "Append resumed speech to the previous message and translate again. Typed messages sent less than 2 seconds apart also merge."
     override val keepScreenOn = "Keep screen on"
     override val keepScreenOnHint = "Keep the screen awake while interpretation is running"
 
@@ -257,7 +259,22 @@ object LocaleStringsEn : LocaleStrings {
     override val systemDefaultMicrophone = "System default microphone"
     override val enableVoiceInput = "Enable voice input"
     override val voiceInputHint = "Choose a cloud or local model to turn recordings into text"
-    override val qwenVoiceInputHint = "Use Fun-ASR to turn recordings into chat text"
+    override val cloudVoiceInputHint = "Choose a cloud service to transcribe speech for chat"
+    override val doubaoVoice = "Doubao Realtime · Chinese only"
+    override val doubaoKey = "Doubao Speech API Key"
+    override val doubaoVoiceHint = "Audio uploads only after speech is detected. Live text appears in the chat input."
+    override val doubaoDelay = "Recognition mode"
+    override val doubaoLow = "Low latency"
+    override val doubaoMedium = "Balanced"
+    override val doubaoHigh = "High accuracy"
+    override val doubaoPunctuation = "Automatic punctuation"
+    override val doubaoPause = "Pause to end a phrase"
+    override val alwaysVoicePauseHint = "The pause timer starts when speech falls silent."
+    override val speechHotwords = "Speech hints"
+    override val speechHotwordsHint = "Add one name or term per entry, common ones first. VRCMC sends these terms automatically when you use Doubao speech recognition."
+    override val doubaoHotwordsHint = "Only dictionary speech hints are sent to Doubao. Blocked sentences are excluded. Low latency uses the first 100 tokens. Other modes accept up to 5,000 terms."
+    override val doubaoTranslation = "Doubao Translation"
+    override val doubaoTranslationHint = "Enable machine translation (volc.speech.mt) in the Doubao Speech console and enter a key with access. The source language is detected automatically."
     override val voiceInputProvider = "Recognition service"
     override val localModel = "Local models"
     override val localModelHint = "Manually download the selected multilingual model for offline sentence recognition without an API key. Downloads continue when changing pages or services or disabling voice input; use Cancel download to stop. Translation still uses your configured service. Selecting a specific recognition language reduces latency."
@@ -286,6 +303,11 @@ object LocaleStringsEn : LocaleStrings {
     override val qwenMaxSegment = "Maximum recording length"
     override val qwenTailSilence = "Trailing silence"
     override val qwenVadMinRms = "Minimum speech volume (RMS)"
+    override val voiceSensitivity = "Microphone sensitivity"
+    override val voiceSoft = "Soft speech"
+    override val voiceNormal = "Standard"
+    override val voiceNoisy = "Noisy room"
+    override val voiceThresholdHint = "Lower the value for quiet speech. Raise it if background noise triggers recognition. Applies to all microphone services."
     override val qwenVadSpeechRatio = "Speech frame ratio"
     override val qwenPartialInterval = "Live recognition interval"
     override val qwenTimeout = "Request timeout"
@@ -297,6 +319,8 @@ object LocaleStringsEn : LocaleStrings {
 
     override fun translationFailureMessage(failure: TranslationResult.Failure): String =
         when (failure.reason) {
+            TranslationFailureReason.DOUBAO_MT_NOT_GRANTED ->
+                "Enable machine translation (volc.speech.mt) for this key in the Doubao Speech console."
             TranslationFailureReason.CUSTOM -> failure.message.ifBlank { "Translation failed" }
             TranslationFailureReason.EMPTY_INPUT -> "The translation input is empty"
             TranslationFailureReason.BASE_URL_REQUIRED -> "Base URL is required"
@@ -325,6 +349,7 @@ object LocaleStringsEn : LocaleStrings {
                 localRecognitionFailed + failure.message.takeIf(String::isNotBlank)?.let { ": $it" }.orEmpty()
             VoiceTranscriptionFailureReason.NO_AUDIO -> "No recognizable speech was recorded"
             VoiceTranscriptionFailureReason.API_KEY_REQUIRED -> "DashScope API Key is required"
+            VoiceTranscriptionFailureReason.DOUBAO_KEY_REQUIRED -> "Enter your Doubao Speech API key"
             VoiceTranscriptionFailureReason.BASE_URL_REQUIRED -> "Base URL is required"
             VoiceTranscriptionFailureReason.MODEL_REQUIRED -> "Model ID is required"
             VoiceTranscriptionFailureReason.INVALID_BASE_URL ->
@@ -337,6 +362,7 @@ object LocaleStringsEn : LocaleStrings {
 
     override fun providerHint(provider: TranslationProvider): String =
         when (provider.id) {
+            "doubao_mt" -> doubaoTranslationHint
             "custom_compatible" ->
                 "Manually configured OpenAI-compatible or Anthropic-compatible service."
             "openai" ->

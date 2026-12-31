@@ -17,6 +17,7 @@ enum class TranslationFailureReason {
     BASE_URL_REQUIRED,
     MODEL_REQUIRED,
     API_KEY_REQUIRED,
+    DOUBAO_MT_NOT_GRANTED,
     INVALID_BASE_URL,
     RESPONSE_PARSE_FAILED,
     EMPTY_RESPONSE,
@@ -88,6 +89,8 @@ suspend fun translateText(
                     requestGoogleWeb(requestConfig, targetLanguage, text, onApiFailure)
                 ProviderProtocol.MICROSOFT_EDGE_WEB ->
                     requestMicrosoftEdgeWeb(requestConfig, targetLanguage, text, onApiFailure)
+                ProviderProtocol.DOUBAO_MT ->
+                    requestDoubaoTranslation(requestProvider, requestConfig, targetLanguage, text, onApiFailure)
                 ProviderProtocol.MYMEMORY ->
                     requestMyMemory(requestConfig, targetLanguage, text, onApiFailure)
                 ProviderProtocol.DEEPL ->
@@ -100,7 +103,7 @@ suspend fun translateText(
         } catch (error: Throwable) {
             TranslationResult.Failure(
                 message =
-                    error.message?.takeIf { it.isNotBlank() }
+                    error.message?.takeIf { requestProvider.protocol != ProviderProtocol.DOUBAO_MT && it.isNotBlank() }
                         ?: error::class.simpleName.orEmpty(),
                 retryable = true,
                 reason = TranslationFailureReason.NETWORK_REQUEST_FAILED,

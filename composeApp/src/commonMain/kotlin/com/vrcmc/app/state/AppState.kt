@@ -18,7 +18,10 @@ class AppState {
         storedTranslationSettingsFromJson(loadStoredTranslationSettings())
     private val storedSecrets = storedProviderSecretsFromJson(loadStoredTranslationSecrets())
     private val storedVoiceInput =
-        storedTranslation.voiceInput.copy(apiKey = storedSecrets["qwen3_asr"]?.apiKey.orEmpty())
+        storedTranslation.voiceInput.copy(
+            apiKey = storedSecrets["qwen3_asr"]?.apiKey.orEmpty(),
+            doubaoApiKey = storedSecrets["doubao_asr"]?.apiKey.orEmpty(),
+        )
     val devices = mutableStateListOf<Device>().apply {
         addAll(loadStoredDevices())
         if (isDesktopAudioPlatform() && isEmpty()) add(Device(address = "127.0.0.1"))
@@ -278,7 +281,8 @@ class AppState {
         saveStoredTranslationSecrets(
             (providerConfigs
                 .mapValues { (_, value) -> ProviderSecrets(value.apiKey, value.customHeaders) }
-                + ("qwen3_asr" to ProviderSecrets(voiceInputConfig.apiKey)))
+                + ("qwen3_asr" to ProviderSecrets(voiceInputConfig.apiKey))
+                + ("doubao_asr" to ProviderSecrets(voiceInputConfig.doubaoApiKey)))
                 .toSecretsJson()
         )
         saveStoredTranslationSettings(
@@ -292,7 +296,7 @@ class AppState {
                     showOriginalText = showOriginalText,
                     showJapaneseRomaji = showJapaneseRomaji,
                     configs = providerConfigs.toMap(),
-                    voiceInput = voiceInputConfig.copy(apiKey = ""),
+                    voiceInput = voiceInputConfig.copy(apiKey = "", doubaoApiKey = ""),
                     readAloud = readAloudConfig,
                     systemAudioLanguages = systemAudioLanguages,
                     interpretationVoiceInputEnabled = interpretationVoiceInputEnabled,

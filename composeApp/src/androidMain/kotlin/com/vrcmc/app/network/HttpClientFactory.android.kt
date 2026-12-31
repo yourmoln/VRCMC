@@ -29,8 +29,8 @@ internal actual fun createVrcmcHttpClient(
         block()
     }
 
-// Edge TTS uses Android's TLS stack, proxy selection and connection recovery through OkHttp.
-internal actual fun createEdgeTtsHttpClient(
+// Speech services use Android's TLS stack and proxy selection through OkHttp.
+internal actual fun createSpeechHttpClient(
     block: HttpClientConfig<*>.() -> Unit,
 ): HttpClient =
     HttpClient(OkHttp) {

@@ -34,6 +34,9 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val dictionary = state.hotwordDictionary
+    val words = if (tab == 1) dictionary.blockedSentences else dictionary.speechHotwords
+    fun withWords(value: List<String>) = if (tab == 1) dictionary.copy(blockedSentences = value)
+        else dictionary.copy(speechHotwords = value)
 
     fun save(value: HotwordDictionary): Boolean = runCatching {
         state.updateHotwordDictionary(value)
@@ -65,15 +68,24 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
                 Text(strings.exportJson)
             }
         }
-        TabRow(selectedTabIndex = tab) {
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
             listOf(
                 "${strings.keywordReplacement} (${dictionary.replacements.size})",
                 "${strings.sentenceBlocking} (${dictionary.blockedSentences.size})",
+                "${strings.speechHotwords} (${dictionary.speechHotwords.size})",
             ).forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (tab == 2) {
+                Text(
+                    strings.speechHotwordsHint,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             FilledTonalButton(onClick = {
                 editIndex = -1; source = ""; target = ""; entryError = null; editing = true
             }) {
@@ -85,7 +97,7 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
         status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         LazyColumn(Modifier.weight(1f)) {
             val entries = if (tab == 0) dictionary.replacements.map { it.keyword to it.target }
-                else dictionary.blockedSentences.map { it to null }
+                else words.map { it to null }
             if (entries.isEmpty()) item { Text(strings.emptyDictionary, Modifier.padding(vertical = 16.dp)) }
             itemsIndexed(entries) { index, entry ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,7 +111,7 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
                     }) { Icon(Icons.Default.Edit, null) }
                     DictionaryIconButton(strings.delete, {
                         save(if (tab == 0) dictionary.copy(replacements = dictionary.replacements.filterIndexed { i, _ -> i != index })
-                            else dictionary.copy(blockedSentences = dictionary.blockedSentences.filterIndexed { i, _ -> i != index }))
+                            else withWords(words.filterIndexed { i, _ -> i != index }))
                     }) { Icon(Icons.Default.Delete, null) }
                 }
                 HorizontalDivider()
@@ -113,7 +125,8 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(source, { source = it; entryError = null }, Modifier.fillMaxWidth(),
-                    maxLines = 4, label = { Text(if (tab == 0) strings.keyword else strings.blockedSentence) })
+                    singleLine = tab == 2, maxLines = if (tab == 2) 1 else 4,
+                    label = { Text(if (tab == 1) strings.blockedSentence else strings.keyword) })
                 if (tab == 0) OutlinedTextField(target, { target = it }, Modifier.fillMaxWidth(),
                     maxLines = 4, label = { Text(strings.replacementTarget) })
                 entryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -123,13 +136,13 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
             TextButton(enabled = source.isNotBlank(), onClick = {
                 val key = if (tab == 0) source else source.trim()
                 val duplicate = if (tab == 0) dictionary.replacements.withIndex().any { it.index != editIndex && it.value.keyword == key }
-                    else dictionary.blockedSentences.withIndex().any { it.index != editIndex && it.value == key }
+                    else words.withIndex().any { it.index != editIndex && it.value == key }
                 if (duplicate) entryError = strings.duplicateDictionaryEntry
                 else {
                     val updated = if (tab == 0) dictionary.copy(replacements = dictionary.replacements.toMutableList().apply {
                         val rule = KeywordReplacement(key, target)
                         if (editIndex < 0) add(rule) else set(editIndex, rule)
-                    }) else dictionary.copy(blockedSentences = dictionary.blockedSentences.toMutableList().apply {
+                    }) else withWords(words.toMutableList().apply {
                         if (editIndex < 0) add(key) else set(editIndex, key)
                     })
                     if (save(updated)) editing = false else entryError = strings.dictionarySaveFailed
@@ -174,7 +187,11 @@ fun HotwordDictionaryPage(state: AppState, strings: LocaleStrings) {
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text(strings.replaceDictionaryTitle) },
-            text = { Text("${strings.replaceDictionaryMessage}\n${strings.keywordReplacement}: ${imported.replacements.size}\n${strings.sentenceBlocking}: ${imported.blockedSentences.size}") },
+            text = {
+                Text("${strings.replaceDictionaryMessage}\n${strings.keywordReplacement} (${imported.replacements.size})" +
+                    "\n${strings.sentenceBlocking} (${imported.blockedSentences.size})" +
+                    "\n${strings.speechHotwords} (${imported.speechHotwords.size})")
+            },
             confirmButton = { TextButton({
                 if (save(imported)) { pendingImport = null; status = strings.dictionaryImported }
             }) { Text(strings.importJson) } },

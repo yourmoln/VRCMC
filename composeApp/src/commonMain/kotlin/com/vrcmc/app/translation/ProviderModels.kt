@@ -7,6 +7,7 @@ enum class ProviderProtocol {
     ANTHROPIC,
     GOOGLE_WEB,
     MICROSOFT_EDGE_WEB,
+    DOUBAO_MT,
     MYMEMORY,
     DEEPL,
     LIBRE,

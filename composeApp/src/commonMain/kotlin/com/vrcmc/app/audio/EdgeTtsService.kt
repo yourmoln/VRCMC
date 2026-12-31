@@ -58,7 +58,7 @@ internal fun edgeTtsAudioPayload(data: ByteArray): ByteArray? {
 
 internal object EdgeTtsService {
     private val client by lazy {
-        createEdgeTtsHttpClient {
+        createSpeechHttpClient {
             // OkHttp does not support changing session.maxFrameSize; validate frames below.
             install(WebSockets)
             install(HttpTimeout) {

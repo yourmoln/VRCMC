@@ -8,19 +8,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-private data class AsrRegion(val id: String, val label: String, val baseUrl: String)
-
 private val asrRegions = listOf(
-    AsrRegion("singapore", "新加坡（国际）", "https://dashscope-intl.aliyuncs.com/api/v1"),
-    AsrRegion("china_mainland", "中国大陆", "https://dashscope.aliyuncs.com/api/v1"),
-    AsrRegion("japan", "日本（工作空间端点）", ""),
-    AsrRegion("custom", "自定义", ""),
+    ProviderRegion("singapore", "新加坡（国际）", "https://dashscope-intl.aliyuncs.com/api/v1"),
+    ProviderRegion("china_mainland", "中国大陆", "https://dashscope.aliyuncs.com/api/v1"),
+    ProviderRegion("japan", "日本（工作空间端点）", ""),
+    ProviderRegion("custom", "", ""),
 )
+
+private fun ProviderRegion.asrLabel(strings: LocaleStrings) = when (id) {
+    "custom" -> strings.customEndpoint
+    "china_mainland" -> strings.providerRegionLabel("qianwen", copy(id = "china"))
+    else -> strings.providerRegionLabel("qianwen", this)
+}
 
 private val localSpeechLanguages = listOf("auto", "zh", "yue", "ja", "en", "ko")
 
@@ -39,14 +44,15 @@ internal fun VoiceInputServiceSection(
         localRecognizer.status(config.localSpeechModel)
     }
     val localModelStatus by localModelStatusFlow.collectAsState()
-    val availableProviders = if (localRecognizer.supported) VoiceInputProvider.entries else listOf(VoiceInputProvider.QWEN)
+    val availableProviders = VoiceInputProvider.entries.filter { it != VoiceInputProvider.LOCAL_MODEL || localRecognizer.supported }
+    val doubao = config.provider == VoiceInputProvider.DOUBAO
     val showLocalModel = localRecognizer.supported && (
         config.provider == VoiceInputProvider.LOCAL_MODEL ||
             localModelStatus is LocalSpeechModelStatus.Downloading ||
             localModelStatus is LocalSpeechModelStatus.Failed ||
             localModelStatus == LocalSpeechModelStatus.Deleting
         )
-    var showKey by remember { mutableStateOf(false) }
+    var showKey by remember(config.provider) { mutableStateOf(false) }
     var regionMenu by remember { mutableStateOf(false) }
     var qwenModelMenu by remember { mutableStateOf(false) }
     var languageMenu by remember { mutableStateOf(false) }
@@ -73,7 +79,7 @@ internal fun VoiceInputServiceSection(
             Column(Modifier.weight(1f)) {
                 Text(strings.enableVoiceInput, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (localRecognizer.supported) strings.voiceInputHint else strings.qwenVoiceInputHint,
+                    if (localRecognizer.supported) strings.voiceInputHint else strings.cloudVoiceInputHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -102,52 +108,29 @@ internal fun VoiceInputServiceSection(
         }
 
         HorizontalDivider()
-        // Preserve an explicit way back to Qwen if stored settings select an unsupported provider.
-        if (availableProviders.size > 1 || config.provider !in availableProviders) {
-            Box {
-                OutlinedButton(
-                    onClick = { providerMenu = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Text(strings.voiceInputProvider, Modifier.weight(1f))
-                    if (config.provider in availableProviders) {
-                        Text(if (config.provider == VoiceInputProvider.QWEN) "Fun-ASR" else strings.localModel)
-                    }
-                    Icon(Icons.Default.ArrowDropDown, null)
-                }
-                DropdownMenu(providerMenu, { providerMenu = false }) {
-                    availableProviders.forEach { provider ->
-                        DropdownMenuItem(
-                            text = { Text(if (provider == VoiceInputProvider.QWEN) "Fun-ASR" else strings.localModel) },
-                            leadingIcon = { if (provider == config.provider) Icon(Icons.Default.Check, null) },
-                            onClick = {
-                                onUpdate {
-                                    val fallbackModel =
-                                        supportedLocalModels.firstOrNull() ?: it.localSpeechModel
-                                    it.copy(
-                                        provider = provider,
-                                        localSpeechModel =
-                                            if (
-                                                provider == VoiceInputProvider.LOCAL_MODEL &&
-                                                it.localSpeechModel !in supportedLocalModels
-                                            ) {
-                                                fallbackModel
-                                            } else {
-                                                it.localSpeechModel
-                                            },
-                                        language = if (
-                                            provider == VoiceInputProvider.LOCAL_MODEL &&
-                                            it.language !in localSpeechLanguages
-                                        ) "auto" else it.language,
-                                    )
-                                }
-                                providerMenu = false
-                            },
+        ProviderRow(config.provider.pickerOption(strings, config), strings, selectorLabel = strings.voiceInputProvider) {
+            providerMenu = true
+        }
+        if (providerMenu) {
+            ProviderPickerDialog(
+                options = availableProviders.map { it.pickerOption(strings, config) },
+                selectedId = config.provider,
+                strings = strings,
+                onDismiss = { providerMenu = false },
+                onSelect = { provider ->
+                    onUpdate { current ->
+                        val local = provider == VoiceInputProvider.LOCAL_MODEL
+                        current.copy(
+                            provider = provider,
+                            localSpeechModel = if (local && current.localSpeechModel !in supportedLocalModels) {
+                                supportedLocalModels.firstOrNull() ?: current.localSpeechModel
+                            } else current.localSpeechModel,
+                            language = if (local && current.language !in localSpeechLanguages) "auto" else current.language,
                         )
                     }
-                }
-            }
+                    providerMenu = false
+                },
+            )
         }
         if (showLocalModel) {
             LocalSpeechModelSettings(
@@ -162,23 +145,33 @@ internal fun VoiceInputServiceSection(
                 onDelete = { onDeleteLocalModel(config.localSpeechModel) },
             )
         }
-        if (config.provider == VoiceInputProvider.QWEN) {
+        if (config.provider != VoiceInputProvider.LOCAL_MODEL) {
+            val key = if (doubao) config.doubaoApiKey else config.apiKey
             OutlinedTextField(
-                value = config.apiKey,
-                onValueChange = { value -> onUpdate { it.copy(apiKey = value) } },
+                value = key,
+                onValueChange = { value -> onUpdate {
+                    if (doubao) it.copy(doubaoApiKey = value) else it.copy(apiKey = value)
+                } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(strings.qwenApiKey) },
-                placeholder = { Text("sk-...") },
+                label = { Text(if (doubao) strings.doubaoKey else strings.qwenApiKey) },
+                placeholder = { Text(if (doubao) "X-Api-Key" else "sk-...") },
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton({ showKey = !showKey }) {
                         Icon(if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility, strings.showApiKey)
                     }
                 },
-                isError = config.apiKey.isBlank(),
+                isError = key.isBlank(),
                 shape = MaterialTheme.shapes.large,
             )
+        }
+        if (doubao) {
+            DoubaoVoiceSettings(config.doubao, strings) { transform ->
+                onUpdate { it.copy(doubao = transform(it.doubao)) }
+            }
+        }
+        if (config.provider == VoiceInputProvider.QWEN) {
             Box {
                 OutlinedButton(
                     onClick = { regionMenu = true },
@@ -187,13 +180,13 @@ internal fun VoiceInputServiceSection(
                 ) {
                     Icon(Icons.Default.Public, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(asrRegions.firstOrNull { it.id == config.region }?.label ?: config.region, Modifier.weight(1f))
+                    Text(asrRegions.firstOrNull { it.id == config.region }?.asrLabel(strings) ?: config.region, Modifier.weight(1f))
                     Icon(Icons.Default.ArrowDropDown, null)
                 }
                 DropdownMenu(regionMenu, { regionMenu = false }) {
                     asrRegions.forEach { region ->
                         DropdownMenuItem(
-                            text = { Text(region.label) },
+                            text = { Text(region.asrLabel(strings)) },
                             leadingIcon = { if (region.id == config.region) Icon(Icons.Default.Check, null) },
                             onClick = {
                                 onUpdate { old ->
@@ -252,7 +245,7 @@ internal fun VoiceInputServiceSection(
                 }
             }
         }
-        Box {
+        if (!doubao) Box {
             OutlinedButton(
                 onClick = { languageMenu = true },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -286,8 +279,10 @@ internal fun VoiceInputServiceSection(
                 ) {
                     Icon(Icons.Default.Mic, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(strings.microphone, Modifier.weight(1f))
-                    Text(microphones.firstOrNull { it.id == config.microphoneId }?.name ?: strings.systemDefaultMicrophone)
+                    Column(Modifier.weight(1f)) {
+                        Text(strings.microphone, style = MaterialTheme.typography.labelSmall)
+                        Text(microphones.firstOrNull { it.id == config.microphoneId }?.name ?: strings.systemDefaultMicrophone)
+                    }
                     Icon(Icons.Default.ArrowDropDown, null)
                 }
                 DropdownMenu(microphoneMenu, { microphoneMenu = false }) {
@@ -313,7 +308,7 @@ internal fun VoiceInputServiceSection(
             Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
         }
         if (advanced) {
-            OutlinedTextField(
+            if (!doubao) OutlinedTextField(
                 value = config.sampleRate.toString(),
                 onValueChange = { value -> value.filter(Char::isDigit).toIntOrNull()?.let { rate -> onUpdate { it.copy(sampleRate = rate.coerceIn(8_000, 48_000)) } } },
                 modifier = Modifier.fillMaxWidth(),
@@ -323,7 +318,7 @@ internal fun VoiceInputServiceSection(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = MaterialTheme.shapes.large,
             )
-            OutlinedTextField(
+            if (!doubao) OutlinedTextField(
                 value = config.maxSegmentSeconds.toString(),
                 onValueChange = { value -> value.filter(Char::isDigit).toIntOrNull()?.let { duration -> onUpdate { it.copy(maxSegmentSeconds = duration.coerceIn(1, 60)) } } },
                 modifier = Modifier.fillMaxWidth(),
@@ -333,25 +328,18 @@ internal fun VoiceInputServiceSection(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = MaterialTheme.shapes.large,
             )
-            OutlinedTextField(
+            if (!doubao) OutlinedTextField(
                 value = config.tailSilenceMillis.toString(),
                 onValueChange = { value -> value.filter(Char::isDigit).toIntOrNull()?.let { duration -> onUpdate { it.copy(tailSilenceMillis = duration.coerceIn(200, 3_000)) } } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(strings.qwenTailSilence) },
+                supportingText = { Text(strings.alwaysVoicePauseHint) },
                 suffix = { Text("ms") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = MaterialTheme.shapes.large,
             )
-            OutlinedTextField(
-                value = config.vadMinRms.toString(),
-                onValueChange = { value -> value.toDoubleOrNull()?.let { rms -> onUpdate { it.copy(vadMinRms = rms.coerceIn(0.001, 0.5)) } } },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(strings.qwenVadMinRms) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = MaterialTheme.shapes.large,
-            )
+            MicrophoneSensitivitySettings(config, strings, onUpdate)
             OutlinedTextField(
                 value = config.vadSpeechRatio.toString(),
                 onValueChange = { value -> value.toDoubleOrNull()?.let { ratio -> onUpdate { it.copy(vadSpeechRatio = ratio.coerceIn(0.1, 1.0)) } } },
@@ -361,7 +349,7 @@ internal fun VoiceInputServiceSection(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = MaterialTheme.shapes.large,
             )
-            if (config.provider == VoiceInputProvider.QWEN) {
+            if (config.provider != VoiceInputProvider.LOCAL_MODEL) {
                 OutlinedTextField(
                     value = config.timeoutSeconds.toString(),
                     onValueChange = { value -> value.filter(Char::isDigit).toIntOrNull()?.let { timeout -> onUpdate { it.copy(timeoutSeconds = timeout.coerceIn(3, 120)) } } },
@@ -377,6 +365,54 @@ internal fun VoiceInputServiceSection(
     }
 }
 
+
+@Composable
+private fun MicrophoneSensitivitySettings(
+    config: VoiceInputConfig,
+    strings: LocaleStrings,
+    onUpdate: ((VoiceInputConfig) -> VoiceInputConfig) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var text by remember(config.vadMinRms) { mutableStateOf(config.vadMinRms.toString()) }
+    Box {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { input ->
+                // Allow intermediate input such as "0.00" without snapping it to 0.001.
+                text = input.replace(',', '.')
+                text.toDoubleOrNull()?.takeIf { it in 0.001..0.5 }?.let { rms ->
+                    onUpdate { it.copy(vadMinRms = rms) }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().onFocusChanged {
+                if (!it.isFocused) text = config.vadMinRms.toString()
+            },
+            singleLine = true,
+            label = { Text(strings.qwenVadMinRms) },
+            supportingText = { Text(strings.voiceThresholdHint) },
+            trailingIcon = {
+                IconButton({ menu = true }) {
+                    Icon(Icons.Default.ArrowDropDown, strings.voiceSensitivity)
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = MaterialTheme.shapes.large,
+        )
+        DropdownMenu(menu, { menu = false }) {
+            listOf(0.003 to strings.voiceSoft, 0.008 to strings.voiceNormal, 0.015 to strings.voiceNoisy)
+                .forEach { (rms, title) ->
+                    DropdownMenuItem(
+                        text = { Text("$title · $rms") },
+                        leadingIcon = { if (config.vadMinRms == rms) Icon(Icons.Default.Check, null) },
+                        onClick = {
+                            onUpdate { it.copy(vadMinRms = rms) }
+                            menu = false
+                        },
+                    )
+                }
+        }
+    }
+}
 
 @Composable
 internal fun LocalSpeechModelSettings(

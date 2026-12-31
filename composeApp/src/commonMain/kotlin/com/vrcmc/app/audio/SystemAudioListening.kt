@@ -17,6 +17,7 @@ internal data class SystemAudioListeningSettings(
     val provider: TranslationProvider,
     val providerConfig: ProviderConfig,
     val languages: List<String>,
+    val speechHints: List<String> = emptyList(),
 ) {
     fun withLanguages(config: SystemAudioLanguageConfig): SystemAudioListeningSettings = copy(
         voice = voice.copy(language = config.sourceLanguage),
@@ -36,7 +37,26 @@ internal class SystemAudioListeningSession(
         { config, wav -> transcribeVoiceAudio(config, wav) },
     private val translate: suspend (TranslationProvider, ProviderConfig, String, String) -> TranslationResult =
         { provider, config, language, text -> translateText(provider, config, language, text) },
+    private val recognizeDoubao: DoubaoRecognizer = ::transcribeDoubao,
 ) {
+    private suspend fun translateCaption(
+        settings: SystemAudioListeningSettings,
+        strings: LocaleStrings,
+        caption: SystemAudioCaption,
+    ) = coroutineScope {
+        val results = settings.languages.map { language ->
+            async { language to translate(settings.provider, settings.providerConfig, language, caption.original) }
+        }.awaitAll()
+        caption.copy(
+            translations = results.mapNotNull { (language, translation) ->
+                (translation as? TranslationResult.Success)?.let { language to it.text }
+            },
+            error = results.firstNotNullOfOrNull { (_, translation) ->
+                (translation as? TranslationResult.Failure)?.let(strings::translationFailureMessage)
+            },
+        )
+    }
+
     private class Sentence(val id: Int) {
         val chunks = Channel<VoiceAudioChunk>(3)
         val discarded = CompletableDeferred<Unit>()
@@ -74,6 +94,53 @@ internal class SystemAudioListeningSession(
                 pcm.close()
             }
         }
+        if (voice.provider == VoiceInputProvider.DOUBAO) {
+            val stream = DoubaoCapture(
+                config = voice,
+                continuous = true,
+                onSpeechState = onSpeechState,
+                speechDetector = speechDetector,
+                onBacklog = onBacklog,
+            )
+            val finals = Channel<SystemAudioCaption>(3)
+            repeat(2) {
+                launch {
+                    for (caption in finals) onCaption(translateCaption(settings, strings, caption))
+                }
+            }
+            launch {
+                var id = 0L
+                try {
+                    stream.recognize(
+                        keywords = { settings.speechHints },
+                        onPartial = { text -> onCaption(SystemAudioCaption(id, original = text)) },
+                    onResult = { result, _ ->
+                            when (result) {
+                                is VoiceTranscriptionResult.Success -> {
+                                    val caption = SystemAudioCaption(id, original = result.text)
+                                    onCaption(caption)
+                                    if (finals.trySend(caption).isFailure) onBacklog()
+                                }
+                                is VoiceTranscriptionResult.Failure -> onCaption(SystemAudioCaption(
+                                    id, error = strings.voiceTranscriptionFailureMessage(result),
+                                ))
+                            }
+                            id++
+                        },
+                        recognize = recognizeDoubao,
+                    )
+                } finally {
+                    finals.close()
+                }
+            }
+            try {
+                for (chunk in pcm) stream.accept(chunk)
+                stream.finish()
+            } finally {
+                pcm.cancel()
+            }
+            return@coroutineScope
+        }
         var nextId = 0
         val sentences = Channel<Sentence>(3)
         var currentSentence: Sentence? = null
@@ -105,20 +172,8 @@ internal class SystemAudioListeningSession(
                     fun nextCaptionId(): Long = (sentence.id.toLong() shl 32) or captionIndex++.toLong()
                     suspend fun publish(text: String) {
                         if (sentence.discarded.isCompleted) return
-                        val results = settings.languages.map { language ->
-                            async { language to translate(settings.provider, settings.providerConfig, language, text) }
-                        }.awaitAll()
-                        if (sentence.discarded.isCompleted) return
-                        onCaption(SystemAudioCaption(
-                            id = nextCaptionId(),
-                            original = text,
-                            translations = results.mapNotNull { (language, translation) ->
-                                (translation as? TranslationResult.Success)?.let { language to it.text }
-                            },
-                            error = results.mapNotNull { (_, translation) ->
-                                (translation as? TranslationResult.Failure)?.let(strings::translationFailureMessage)
-                            }.firstOrNull(),
-                        ))
+                        val caption = translateCaption(settings, strings, SystemAudioCaption(nextCaptionId(), text))
+                        if (!sentence.discarded.isCompleted) onCaption(caption)
                     }
                     for (chunk in sentence.chunks) {
                         if (sentence.discarded.isCompleted) break

@@ -1,71 +1,63 @@
 package com.vrcmc.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private val recommendedProviderIds = setOf("qianwen")
-
 @Composable
-internal fun ProviderPickerDialog(
-    selectedId: String,
+internal fun <T : Any> ProviderPickerDialog(
+    options: List<ProviderOption<T>>,
+    selectedId: T,
     strings: LocaleStrings,
     onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
+    onSelect: (T) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered =
-        remember(query) {
-            translationProviders
-                .filter {
-                    query.isBlank() ||
-                        it.label.contains(query, true) ||
-                        (it.id == customCompatibleProviderId &&
-                            (strings.customCompatible.contains(query, true) ||
-                                strings.openAiCompatible.contains(query, true) ||
-                                strings.anthropicCompatible.contains(query, true))) ||
-                        it.id.contains(query, true) ||
-                        it.protocol.displayName().contains(query, true)
-                }
-        }
+    val search = query.trim()
+    val filtered = if (search.isEmpty()) options else options.filter { it.matches(search) }
+    // Desktop dialogs install their own URI handler. Use the same one as the settings page.
+    val uriHandler = LocalUriHandler.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            Modifier.fillMaxWidth(.88f).widthIn(max = 540.dp).heightIn(max = 460.dp),
+            Modifier.widthIn(max = 540.dp).fillMaxWidth(.94f).heightIn(max = 600.dp).testTag("providerPicker"),
             shape = MaterialTheme.shapes.extraLarge,
             tonalElevation = 8.dp,
         ) {
-            Column(Modifier.padding(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            strings.chooseProvider,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            strings.providerPickerHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        strings.chooseProvider,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     IconButton(onDismiss) { Icon(Icons.Default.Close, strings.done) }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     query,
                     { query = it },
@@ -75,76 +67,117 @@ internal fun ProviderPickerDialog(
                     placeholder = { Text(strings.searchProvider) },
                     shape = CircleShape,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 LazyColumn(
                     Modifier.weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (filtered.isEmpty()) item {
+                        Text(strings.noProvidersFound, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     items(filtered, key = { it.id }) { option ->
-                        val isBing = option.id == "microsoft_edge_web"
-                        val optionLabel =
-                            if (option.id == customCompatibleProviderId) strings.customCompatible
-                            else option.label
-                        Surface(
-                            Modifier.fillMaxWidth().clickable { onSelect(option.id) },
-                            color =
-                                if (option.id == selectedId)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surface,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ProviderAvatar(optionLabel)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            optionLabel,
-                                            Modifier.weight(1f, fill = false),
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        if (isBing || option.id in recommendedProviderIds) {
-                                            Spacer(Modifier.width(6.dp))
-                                            SuggestionChip(
-                                                {},
-                                                {
-                                                    Text(
-                                                        if (isBing) strings.free
-                                                        else strings.recommended,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                    )
-                                                },
-                                                Modifier.height(26.dp),
-                                                colors = SuggestionChipDefaults.suggestionChipColors(),
-                                                border = SuggestionChipDefaults.suggestionChipBorder(
-                                                    enabled = true,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        if (option.id == customCompatibleProviderId)
-                                            strings.compatibleProtocol
-                                        else option.protocol.displayName(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (option.id == selectedId)
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                            }
+                        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                            ProviderRow(option, strings, selected = option.id == selectedId) { onSelect(option.id) }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProviderRow(
+    option: ProviderOption<*>,
+    strings: LocaleStrings,
+    selectorLabel: String? = null,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val selector = selectorLabel != null
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .semantics { if (!selector) this.selected = selected },
+        color = when {
+            selector -> colors.secondaryContainer.copy(alpha = .55f)
+            selected -> colors.primaryContainer
+            else -> colors.surface
+        },
+        shape = MaterialTheme.shapes.large,
+        border = if (selector) BorderStroke(1.dp, colors.outlineVariant) else null,
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clearAndSetSemantics {}) {
+                ProviderAvatar(option.name)
+                if (selected) {
+                    Surface(Modifier.align(Alignment.BottomEnd), shape = CircleShape, color = colors.surface) {
+                        Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = colors.primary)
+                    }
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        option.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (option.badge != null) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                            color = colors.primary,
+                            contentColor = colors.onPrimary,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                option.badge,
+                                Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+                Text(option.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (option.keyUrl != null) ProviderKeyLink(option.name, option.keyUrl, strings)
+            if (selector) Icon(Icons.Default.UnfoldMore, selectorLabel)
+        }
+    }
+}
+
+@Composable
+private fun ProviderKeyLink(provider: String, url: String, strings: LocaleStrings) {
+    val handler = LocalUriHandler.current
+    var showUrl by remember(url) { mutableStateOf(false) }
+    val label = "$provider · ${strings.getApiKey}"
+    TextButton(
+        onClick = {
+            try {
+                handler.openUri(url)
+            } catch (_: IllegalArgumentException) {
+                showUrl = true
+            }
+        },
+        modifier = Modifier.semantics { contentDescription = label },
+        contentPadding = PaddingValues(horizontal = 8.dp),
+    ) {
+        Text(strings.getApiKey, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
+    }
+    if (showUrl) {
+        AlertDialog(
+            onDismissRequest = { showUrl = false },
+            title = { Text(label) },
+            text = { SelectionContainer { Text(url) } },
+            confirmButton = { TextButton({ showUrl = false }) { Text(strings.done) } },
+        )
     }
 }
 
@@ -194,5 +227,6 @@ internal fun ProviderProtocol.displayName() =
         ProviderProtocol.MICROSOFT_EDGE_WEB -> "Microsoft Edge Web API"
         ProviderProtocol.MYMEMORY -> "Translation Memory API"
         ProviderProtocol.DEEPL -> "DeepL REST API"
+        ProviderProtocol.DOUBAO_MT -> "volc.speech.mt"
         ProviderProtocol.LIBRE -> "LibreTranslate REST API"
     }

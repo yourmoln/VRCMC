@@ -24,7 +24,7 @@ private class AndroidAudioRecorder : AudioRecorder {
             audio.startRecording()
             recorder = audio
             worker = Thread {
-                val buffer = ByteArray((sampleRate / 5).coerceAtLeast(1024))
+                val buffer = ByteArray(sampleRate * 30 / 1_000 * 2)
                 val maxBytes = maxDurationSeconds.takeIf { it > 0 }?.let { sampleRate.toLong() * 2L * it }
                 var capturedBytes = 0L
                 try {

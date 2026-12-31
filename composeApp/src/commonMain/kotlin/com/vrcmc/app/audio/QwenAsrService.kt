@@ -33,6 +33,7 @@ enum class VoiceTranscriptionFailureReason {
     CUSTOM,
     NO_AUDIO,
     API_KEY_REQUIRED,
+    DOUBAO_KEY_REQUIRED,
     BASE_URL_REQUIRED,
     MODEL_REQUIRED,
     INVALID_BASE_URL,

@@ -26,6 +26,94 @@ class VoiceInputServiceSectionTest {
     private val strings = LocaleStringsZhHans
 
     @Test
+    fun interpretationDelayExplainsSpeechPausesInAllLanguages() {
+        var language by mutableStateOf<LocaleStrings>(strings)
+        val state = AppState()
+        compose.setContent {
+            MaterialTheme {
+                Surface(Modifier.width(340.dp)) {
+                    SimultaneousInterpretationPage(state, language)
+                }
+            }
+        }
+        for (locale in listOf(LocaleStringsZhHans, LocaleStringsZhHant, LocaleStringsEn, LocaleStringsJa)) {
+            compose.runOnIdle { language = locale }
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(locale.alwaysInterpretationDelayHint))
+            compose.onNodeWithText(locale.alwaysInterpretationDelayHint).performScrollTo().assertIsDisplayed()
+            val output = File("build/test-screenshots/pause-${locale::class.simpleName}.png")
+            output.parentFile.mkdirs()
+            ImageIO.write(compose.onRoot().captureToImage().toAwtImage(), "png", output)
+        }
+    }
+
+    @Test
+    fun microphoneSensitivityIsSharedAcrossServices() {
+        var language by mutableStateOf<LocaleStrings>(strings)
+        var config by mutableStateOf(VoiceInputConfig(enabled = true))
+        val recognizer = DownloadTestRecognizer()
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(340.dp).verticalScroll(rememberScrollState())) {
+                    VoiceInputServiceSection(config, language, { config = it(config) }, localRecognizer = recognizer)
+                }
+            }
+        }
+        compose.onNodeWithText(strings.advancedSettings).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(strings.voiceSensitivity).performScrollTo().performClick()
+        compose.onNodeWithText("${strings.voiceSoft} · 0.003").performClick()
+        compose.runOnIdle {
+            assertEquals(0.003, config.vadMinRms)
+        }
+        for (provider in VoiceInputProvider.entries) {
+            compose.runOnIdle { config = config.copy(provider = provider) }
+            compose.onNodeWithText("0.003").performScrollTo().assertIsDisplayed()
+        }
+        for (locale in listOf(LocaleStringsZhHans, LocaleStringsZhHant, LocaleStringsEn, LocaleStringsJa)) {
+            compose.runOnIdle { language = locale }
+            compose.onNodeWithText(locale.voiceThresholdHint).performScrollTo().assertIsDisplayed()
+            val output = File("build/test-screenshots/sensitivity-${locale::class.simpleName}.png")
+            output.parentFile.mkdirs()
+            ImageIO.write(compose.onRoot().captureToImage().toAwtImage(), "png", output)
+        }
+    }
+
+    @Test
+    fun doubaoControlsAndSecretsAreIndependentInAllLanguages() {
+        var language by mutableStateOf<LocaleStrings>(strings)
+        var config by mutableStateOf(VoiceInputConfig(enabled = true, apiKey = "qwen"))
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(340.dp).verticalScroll(rememberScrollState())) {
+                    VoiceInputServiceSection(config, language, { config = it(config) },
+                        localRecognizer = UnsupportedLocalSpeechRecognizer)
+                }
+            }
+        }
+        compose.onNodeWithContentDescription(strings.voiceInputProvider).performClick()
+        compose.onNodeWithText(strings.volcengine).performClick()
+        compose.onNodeWithText(strings.qwenApiKey).assertDoesNotExist()
+        compose.onNodeWithText("Base URL").assertDoesNotExist()
+        compose.onNodeWithText(strings.doubaoKey).performTextInput("voice")
+        compose.onNodeWithText(strings.doubaoLow).performClick()
+        compose.onNodeWithText(strings.doubaoMedium).performClick()
+        compose.onAllNodes(isToggleable()).assertCountEquals(2) // Voice input and punctuation
+        compose.runOnIdle {
+            assertEquals("voice", config.doubaoApiKey)
+            assertEquals("qwen", config.apiKey)
+            assertEquals(DoubaoAsrDelay.MEDIUM, config.doubao.delay)
+        }
+        for (locale in listOf(LocaleStringsZhHans, LocaleStringsZhHant, LocaleStringsEn, LocaleStringsJa)) {
+            compose.runOnIdle { language = locale }
+            compose.onNodeWithText(locale.doubaoVoice).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(locale.alwaysVoicePauseHint).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(locale.doubaoHotwordsHint).performScrollTo().assertIsDisplayed()
+            val output = File("build/test-screenshots/doubao-${locale::class.simpleName}.png")
+            output.parentFile.mkdirs()
+            ImageIO.write(compose.onRoot().captureToImage().toAwtImage(), "png", output)
+        }
+    }
+
+    @Test
     fun choosingLocalHidesCloudFieldsAndPreservesCloudSettings() {
         val recognizer = DownloadTestRecognizer()
         val original = VoiceInputConfig(enabled = true, apiKey = "test-key", model = "saved-cloud-model")
@@ -37,14 +125,14 @@ class VoiceInputServiceSectionTest {
                 }
             }
         }
-        compose.onNodeWithText(strings.voiceInputProvider).performClick()
+        compose.onNodeWithContentDescription(strings.voiceInputProvider).performClick()
         compose.onNodeWithText(strings.localModel).performClick()
         compose.onNodeWithText(strings.qwenApiKey).assertDoesNotExist()
         compose.onNodeWithText("Base URL").assertDoesNotExist()
         compose.onNodeWithText(LocalSpeechModel.SENSE_VOICE_SMALL_INT8.displayLabel).assertIsDisplayed()
         compose.runOnIdle { assertEquals(original.copy(provider = VoiceInputProvider.LOCAL_MODEL), config) }
-        compose.onNodeWithText(strings.voiceInputProvider).performClick()
-        compose.onNodeWithText("Fun-ASR").performClick()
+        compose.onNodeWithContentDescription(strings.voiceInputProvider).performClick()
+        compose.onNodeWithText(strings.alibabaCloud).performClick()
         compose.onNodeWithText(strings.qwenApiKey).assertIsDisplayed()
         compose.runOnIdle { assertEquals(original, config) }
     }
@@ -72,7 +160,7 @@ class VoiceInputServiceSectionTest {
             }
         }
 
-        compose.onNodeWithText(strings.voiceInputProvider).performClick()
+        compose.onNodeWithContentDescription(strings.voiceInputProvider).performClick()
         compose.onNodeWithText(strings.localModel).performClick()
         compose.runOnIdle {
             assertEquals(LocalSpeechModel.QWEN3_ASR_0_6B_INT8, config.localSpeechModel)
@@ -294,8 +382,8 @@ class VoiceInputServiceSectionTest {
         compose.runOnIdle { assertEquals(0, recognizer.downloads) }
         compose.onNodeWithText(strings.localModelDownload).performClick()
         compose.onNodeWithText(strings.localModelCancelDownload).assertIsDisplayed()
-        compose.onNodeWithText(strings.voiceInputProvider).performClick()
-        compose.onNodeWithText("Fun-ASR").performClick()
+        compose.onNodeWithContentDescription(strings.voiceInputProvider).performClick()
+        compose.onNodeWithText(strings.alibabaCloud).performClick()
         compose.onNodeWithText(strings.localModelCancelDownload).assertIsDisplayed()
         compose.onNode(isToggleable()).performClick()
         compose.onNodeWithText(strings.localModelCancelDownload).assertIsDisplayed()

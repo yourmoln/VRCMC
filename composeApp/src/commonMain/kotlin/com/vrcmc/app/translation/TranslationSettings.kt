@@ -44,6 +44,22 @@ data class VoiceInputConfig(
     val partialIntervalMillis: Int = 500,
     val partialMinSpeechMillis: Int = 450,
     val timeoutSeconds: Int = 25,
+    val doubaoApiKey: String = "",
+    val doubao: DoubaoAsrConfig = DoubaoAsrConfig(),
+)
+
+enum class DoubaoAsrModel(val id: String, val label: String) {
+    SEED_2_0("seed-asr-realtime-2.0", "Seed-ASR 2.0"),
+    SEED_2_5("seed-asr-realtime-2.5-261225", "Seed-ASR 2.5"),
+}
+
+enum class DoubaoAsrDelay { LOW, MEDIUM, HIGH }
+
+data class DoubaoAsrConfig(
+    val model: DoubaoAsrModel = DoubaoAsrModel.SEED_2_5,
+    val delay: DoubaoAsrDelay = DoubaoAsrDelay.LOW,
+    val silenceMillis: Int = 360,
+    val punctuation: Boolean = true,
 )
 
 data class ProviderSecrets(val apiKey: String = "", val customHeaders: String = "")
@@ -95,6 +111,13 @@ fun StoredTranslationSettings.toJson(): String =
                 put("partialIntervalMillis", voiceInput.partialIntervalMillis)
                 put("partialMinSpeechMillis", voiceInput.partialMinSpeechMillis)
                 put("timeout", voiceInput.timeoutSeconds)
+                putJsonObject("doubao") {
+                    val options = voiceInput.doubao
+                    put("model", options.model.id)
+                    put("delay", options.delay.name)
+                    put("silenceMillis", options.silenceMillis)
+                    put("punctuation", options.punctuation)
+                }
             }
             put("interpretationVoiceInputEnabled", interpretationVoiceInputEnabled)
             putJsonObject("systemAudioLanguages") {
@@ -278,6 +301,19 @@ fun storedTranslationSettingsFromJson(value: String): StoredTranslationSettings 
                                     .coerceIn(200, 2_000),
                             timeoutSeconds = (obj["timeout"]?.jsonPrimitive?.intOrNull ?: 25)
                                 .coerceIn(3, 120),
+                            doubao = (obj["doubao"] as? JsonObject)?.let { options ->
+                                fun value(name: String) = options[name] as? JsonPrimitive
+                                val defaults = DoubaoAsrConfig()
+                                DoubaoAsrConfig(
+                                    model = DoubaoAsrModel.entries.firstOrNull { it.id == value("model")?.contentOrNull }
+                                        ?: defaults.model,
+                                    delay = DoubaoAsrDelay.entries.firstOrNull { it.name == value("delay")?.contentOrNull }
+                                        ?: defaults.delay,
+                                    silenceMillis = value("silenceMillis")?.intOrNull?.coerceIn(200, 3_000)
+                                        ?: defaults.silenceMillis,
+                                    punctuation = value("punctuation")?.booleanOrNull ?: defaults.punctuation,
+                                )
+                            } ?: DoubaoAsrConfig(),
                         )
                     } ?: VoiceInputConfig(),
                 interpretationVoiceInputEnabled =
